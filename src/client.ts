@@ -18,13 +18,16 @@ import {
 import { isUser, requiresTwoFactorAuth } from "./lib/guards";
 import type { Lazy } from "./lib/lazy";
 import { collapse } from "./lib/lazy";
-import { log } from "./lib/log";
+import { log, redact } from "./lib/log";
 import { authenticateSymbol } from "./lib/symbols";
 import type { LoginCredentials, LoginOptions, LoginResult, VRChatOptions } from "./types";
 import { VRChatWebsocket } from "./websocket";
 
 export const logCache = log.extend("cache");
 export const logHttp = log.extend("http");
+
+// Login fields that debug logs show as `[redacted]`.
+const secretCredentialKeys = ["password", "totpSecret", "twoFactorCode"] satisfies Array<keyof LoginCredentials>;
 
 export class VRChat extends VRChatInternal {
 	private cache: Cacheable;
@@ -117,7 +120,8 @@ export class VRChat extends VRChatInternal {
 					.values(CacheableHooks)
 					.map((event) => ({
 						event,
-						handler: (data) => logCache(`%s %O`, event.toLowerCase(), data)
+						// The cache holds the session cookies, so log the keys but never the values.
+						handler: (data) => logCache(`%s %O`, event.toLowerCase(), redact(data, ["value", "result"]))
 					}))
 			);
 		}
@@ -219,7 +223,7 @@ export class VRChat extends VRChatInternal {
 		// @ts-expect-error: todo.
 		if (!credentials) return resolve(fail({ message: "Missing Credentials" }));
 
-		log("%O", credentials);
+		log("%O", redact(credentials, secretCredentialKeys));
 
 		if (value && requiresTwoFactorAuth(value.data)) {
 			value = await this.loginWith2FA(value, credentials, { meta: { [authenticateSymbol]: true } });
@@ -245,7 +249,7 @@ export class VRChat extends VRChatInternal {
 		options: LoginOptions<ThrowOnError>
 	): Promise<LoginResult<ThrowOnError>> {
 		const { username, password, totpSecret, twoFactorCode, ...rest } = options;
-		log("%s(%O)", this.login.name, { username, password, totpSecret, twoFactorCode, ...rest });
+		log("%s(%O)", this.login.name, redact({ username, password, totpSecret, twoFactorCode, ...rest }, secretCredentialKeys));
 
 		let value = await this.getCurrentUser({
 			...rest,
@@ -272,7 +276,8 @@ export class VRChat extends VRChatInternal {
 		}: Pick<LoginCredentials, "totpSecret" | "twoFactorCode">,
 		options: Omit<LoginOptions<ThrowOnError>, keyof LoginCredentials>
 	): Promise<LoginResult<ThrowOnError>> {
-		log("%s(%O)", this.loginWith2FA.name, { value, totpSecret, twoFactorCode });
+		// Log only the response body: the request and response carry the credentials or the session cookie.
+		log("%s(%O)", this.loginWith2FA.name, redact({ data: value.data, totpSecret, twoFactorCode }, secretCredentialKeys));
 
 		if (!requiresTwoFactorAuth(value.data))
 			return value;
