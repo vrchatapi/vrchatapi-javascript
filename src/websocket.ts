@@ -5,7 +5,7 @@ import type TypedEventEmitter from "typed-emitter";
 
 import type { VRChat } from "./client";
 import type { Events } from "./events";
-import { log } from "./lib/log";
+import { log, redacted } from "./lib/log";
 
 const logWebsocket = log.extend("websocket");
 const baseUrl = "wss://pipeline.vrchat.cloud";
@@ -48,7 +48,7 @@ export class VRChatWebsocket extends (EventEmitter as new () => TypedEventEmitte
 	}
 
 	public async authenticate(authToken: string): Promise<void> {
-		logWebsocket("%s(authToken: \"%s\")", this.authenticate.name, authToken);
+		logWebsocket("%s(authToken: %s)", this.authenticate.name, redacted);
 
 		this.close();
 		this.url.searchParams.set("authToken", authToken);
